@@ -18,11 +18,11 @@ def cadastrar_chamado():
     data = request.get_json()
 
     data["id"] = proximo_id
-    data["status_inicial"] = "aberto"
+    data["status"] = "aberto"
 
     chamados.append(data)
     proximo_id = proximo_id + 1
-    return data
+    return data, 201
 
 @app.get("/chamados")
 def get_chamados():
@@ -34,4 +34,4 @@ def get_chamados_by_id(id_chamado):
         if chamado["id"] == id_chamado:
             return chamado
         
-    return {"mensagem": "Chamado não encontrado"}
+    return {"mensagem": "Chamado não encontrado"}, 404
