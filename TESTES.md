@@ -1,23 +1,27 @@
-# Registro de Testes Manuais — Swagger UI
+# Registro de Testes — Persistência com SQLite
 
 **Estudante:** Saulo Victo Soares  
 **Matrícula N°:** 2025013853  
 
-Testes executados sequencialmente a partir do servidor recém-iniciado (`http://localhost:5000/apidocs/`), utilizando a interface interativa do Flasgger (Swagger UI).
+## Ambiente
+* Banco inicializado com `uv run flask --app app init-db`.
+* API iniciada com `uv run flask --app app run`.
+* Requisições feitas por um cliente HTTP. As mesmas operações podem ser reproduzidas na Swagger UI (`/apidocs/`).
+* Os IDs usados nos testes são os **retornados pela API** no cadastro. Abaixo eles aparecem como **ID_A** (primeiro chamado) e **ID_B** (segundo chamado). Nesta execução, a API retornou **ID_A = 1** e **ID_B = 2**. Para o ID inexistente foi usado **1002** (ID_B + 1000), que nunca foi cadastrado.
+* Nos passos marcados com 🔄, a API foi **encerrada e iniciada de novo** antes da requisição.
 
 ---
 
-### Passo 1 — Listar sem registros
-* **Operação executada:** `GET /chamados`
-* **Resultado esperado:** HTTP `200` e array vazio `[]`.
-* **Status e resultado observados:** HTTP `200 OK`, corpo `[]`.
-* **Indicação:** Sucesso.
+## Parte 1 — Cadastro e listagem
 
----
+### Passo 1: listar com o banco vazio
+* **Requisição:** `GET /chamados`
+* **Esperado:** `200` e `[]`.
+* **Obtido:** `200`, corpo `[]`.
+* **Resultado:** ✅ Sucesso.
 
-### Passo 2 — Cadastrar dois chamados diferentes
-* **Operação executada (Chamado 1):** `POST /chamados`
-* **JSON enviado:**
+### Passo 2: cadastrar dois chamados
+* **Requisição:** `POST /chamados`
 ```json
 {
   "titulo": "Impressora sem conexão",
@@ -26,12 +30,15 @@ Testes executados sequencialmente a partir do servidor recém-iniciado (`http://
   "prioridade": "media"
 }
 ```
-* **Resultado esperado:** HTTP `201`, ID único gerado e `status` inicial `"aberto"`.
-* **Status e resultado observados:** HTTP `201 Created`, retornado o objeto com `"id": 1` e `"status": "aberto"`.
-* **Indicação:** Sucesso.
+* **Esperado:** `201`, ID gerado pelo banco e `status` `"aberto"`.
+* **Obtido:** `201`, corpo:
+```json
+{"id": 1, "titulo": "Impressora sem conexão", "descricao": "A impressora do laboratório não aparece na rede.", "solicitante": "Ana", "prioridade": "media", "status": "aberto"}
+```
+  → **ID_A = 1**
+* **Resultado:** ✅ Sucesso.
 
-* **Operação executada (Chamado 2):** `POST /chamados`
-* **JSON enviado:**
+* **Requisição:** `POST /chamados`
 ```json
 {
   "titulo": "Projetor sem imagem",
@@ -40,98 +47,151 @@ Testes executados sequencialmente a partir do servidor recém-iniciado (`http://
   "prioridade": "alta"
 }
 ```
-* **Resultado esperado:** HTTP `201`, ID distinto do primeiro e `status` inicial `"aberto"`.
-* **Status e resultado observados:** HTTP `201 Created`, retornado o objeto com `"id": 2` e `"status": "aberto"`.
-* **Indicação:** Sucesso.
+* **Esperado:** `201`, ID diferente do primeiro e `status` `"aberto"`.
+* **Obtido:** `201`, corpo com `"id": 2` e `"status": "aberto"` → **ID_B = 2**
+* **Resultado:** ✅ Sucesso.
+
+### Passo 3: validação no cadastro
+* **Requisição:** `POST /chamados` com `"titulo": ""`
+* **Esperado:** `400` com mensagem JSON, sem gravar nada no banco.
+* **Obtido:** `400`, `{"mensagem": "O campo titulo está vazio. Por favor, preencha"}`.
+* **Resultado:** ✅ Sucesso.
 
 ---
 
-### Passo 3 — Listar os chamados
-* **Operação executada:** `GET /chamados`
-* **Resultado esperado:** HTTP `200` com array contendo os dois registros cadastrados.
-* **Status e resultado observados:** HTTP `200 OK`, retornados os 2 registros cadastrados (`id: 1` e `id: 2`).
-* **Indicação:** Sucesso.
+## Parte 2 — Persistência do cadastro
+
+### Passo 4 🔄: consultar o chamado após reiniciar a API
+* **Requisição:** `GET /chamados/1` (ID_A)
+* **Esperado:** `200` com os dados cadastrados no Passo 2.
+* **Obtido:** `200`, mesmos dados do cadastro (`"titulo": "Impressora sem conexão"`, `"status": "aberto"`).
+* **Resultado:** ✅ Sucesso. O registro continuou no banco depois do reinício.
+
+### Passo 5: listar após o reinício
+* **Requisição:** `GET /chamados`
+* **Esperado:** `200` com os dois chamados.
+* **Obtido:** `200`, array com os chamados de `id` 1 e 2.
+* **Resultado:** ✅ Sucesso.
 
 ---
 
-### Passo 4 — Consultar cada chamado pelo ID
-* **Operação executada:** `GET /chamados/1` e `GET /chamados/2`
-* **Resultado esperado:** HTTP `200` e os dados correspondentes a cada identificador.
-* **Status e resultado observados:**
-  * `GET /chamados/1`: HTTP `200 OK`, retornados os dados do chamado da Ana (`id: 1`).
-  * `GET /chamados/2`: HTTP `200 OK`, retornados os dados do chamado do Carlos (`id: 2`).
-* **Indicação:** Sucesso.
+## Parte 3 — Atualização persistida
 
----
-
-### Passo 5 — Atualizar o primeiro chamado
-* **Operação executada:** `PUT /chamados/1`
-* **JSON enviado:**
+### Passo 6: atualizar o primeiro chamado
+* **Requisição:** `PUT /chamados/1` (ID_A)
 ```json
 {
   "titulo": "Impressora sem conexão - Cabo trocado",
   "descricao": "Cabo de rede substituído e driver reinstalado.",
   "solicitante": "Ana",
-  "status": "em_andamento",
-  "prioridade": "baixa"
+  "prioridade": "baixa",
+  "status": "em_andamento"
 }
 ```
-* **Resultado esperado:** HTTP `200`, mesmo `id` (`1`) e campos atualizados.
-* **Status e resultado observados:** HTTP `200 OK`, retornado o chamado com `"id": 1` e os novos valores nos campos editados.
-* **Indicação:** Sucesso.
+* **Esperado:** `200`, mesmo ID e campos atualizados.
+* **Obtido:** `200`, corpo:
+```json
+{"id": 1, "titulo": "Impressora sem conexão - Cabo trocado", "descricao": "Cabo de rede substituído e driver reinstalado.", "solicitante": "Ana", "prioridade": "baixa", "status": "em_andamento"}
+```
+* **Resultado:** ✅ Sucesso. O ID foi mantido.
+
+### Passo 7: validação na atualização
+* **Requisição:** `PUT /chamados/1` sem o campo `status`
+* **Esperado:** `400` com mensagem JSON, sem alterar o registro.
+* **Obtido:** `400`, `{"mensagem": "O campo status está vazio. Por favor, preencha"}`.
+* **Resultado:** ✅ Sucesso.
+
+### Passo 8 🔄: conferir a atualização após reiniciar a API
+* **Requisição:** `GET /chamados/1` (ID_A)
+* **Esperado:** `200` com os dados do Passo 6 (o envio inválido do Passo 7 não pode ter mudado nada).
+* **Obtido:** `200`, `"titulo": "Impressora sem conexão - Cabo trocado"`, `"prioridade": "baixa"`, `"status": "em_andamento"`.
+* **Resultado:** ✅ Sucesso.
+
+### Passo 9: conferir que o outro chamado não mudou
+* **Requisição:** `GET /chamados/2` (ID_B)
+* **Esperado:** `200` com os dados originais do Carlos.
+* **Obtido:** `200`, `"titulo": "Projetor sem imagem"`, `"prioridade": "alta"`, `"status": "aberto"`.
+* **Resultado:** ✅ Sucesso. A atualização mudou só o chamado ID_A.
 
 ---
 
-### Passo 6 — Consultar os dois chamados novamente
-* **Operação executada:** `GET /chamados/1` e `GET /chamados/2`
-* **Resultado esperado:** Primeiro chamado atualizado e segundo chamado preservado.
-* **Status e resultado observados:**
-  * `GET /chamados/1`: HTTP `200 OK`, exibindo `status: "em_andamento"` e demais alterações do Passo 5.
-  * `GET /chamados/2`: HTTP `200 OK`, exibindo os dados originais do chamado do Carlos sem alterações.
-* **Indicação:** Sucesso.
+## Parte 4 — Exclusão persistida
+
+### Passo 10: excluir o primeiro chamado
+* **Requisição:** `DELETE /chamados/1` (ID_A)
+* **Esperado:** `204`, sem corpo.
+* **Obtido:** `204`, corpo vazio.
+* **Resultado:** ✅ Sucesso.
+
+### Passo 11 🔄: consultar o chamado excluído após reiniciar a API
+* **Requisição:** `GET /chamados/1` (ID_A)
+* **Esperado:** `404` com mensagem JSON.
+* **Obtido:** `404`, `{"mensagem": "Chamado não encontrado"}`.
+* **Resultado:** ✅ Sucesso. A exclusão continuou valendo depois do reinício.
+
+### Passo 12: conferir que o outro chamado não foi excluído
+* **Requisição:** `GET /chamados/2` (ID_B) e `GET /chamados`
+* **Esperado:** `200` com o chamado ID_B, e a listagem contendo apenas ele.
+* **Obtido:** `GET /chamados/2` → `200` com os dados originais. `GET /chamados` → `200`, array só com o chamado de `id` 2.
+* **Resultado:** ✅ Sucesso.
 
 ---
 
-### Passo 7 — Excluir o primeiro chamado
-* **Operação executada:** `DELETE /chamados/1`
-* **Resultado esperado:** HTTP `204`, sem corpo na resposta.
-* **Status e resultado observados:** HTTP `204 No Content`, corpo vazio.
-* **Indicação:** Sucesso.
+## Parte 5 — IDs inexistentes
 
----
+### Passo 13: consultar ID inexistente
+* **Requisição:** `GET /chamados/1002`
+* **Esperado:** `404` com mensagem JSON.
+* **Obtido:** `404`, `{"mensagem": "Chamado não encontrado"}`.
+* **Resultado:** ✅ Sucesso.
 
-### Passo 8 — Consultar o chamado excluído
-* **Operação executada:** `GET /chamados/1`
-* **Resultado esperado:** HTTP `404` e mensagem JSON informando que não foi encontrado.
-* **Status e resultado observados:** HTTP `404 Not Found`, corpo `{"mensagem": "Chamado não encontrado"}`.
-* **Indicação:** Sucesso.
-
----
-
-### Passo 9 — Listar novamente
-* **Operação executada:** `GET /chamados`
-* **Resultado esperado:** HTTP `200` contendo apenas o segundo chamado.
-* **Status e resultado observados:** HTTP `200 OK`, array contendo apenas o registro de `"id": 2`.
-* **Indicação:** Sucesso.
-
----
-
-### Passo 10 — Atualizar e excluir um ID inexistente
-* **Operação executada (Atualização):** `PUT /chamados/999`
-* **JSON enviado:**
+### Passo 14: atualizar ID inexistente
+* **Requisição:** `PUT /chamados/1002`
 ```json
 {
   "titulo": "Teste inexistente",
   "descricao": "Tentativa de edição em ID inválido.",
   "solicitante": "Teste",
-  "status": "aberto",
-  "prioridade": "media"
+  "prioridade": "media",
+  "status": "aberto"
 }
 ```
-* **Resultado esperado:** HTTP `404`, sem alterar os registros existentes.
-* **Status e resultado observados:** HTTP `404 Not Found`, corpo `{"mensagem": "Chamado não encontrado"}`.
+* **Esperado:** `404`, sem criar nem alterar registros.
+* **Obtido:** `404`, `{"mensagem": "Chamado não encontrado"}`.
+* **Resultado:** ✅ Sucesso.
 
-* **Operação executada (Exclusão):** `DELETE /chamados/999`
-* **Resultado esperado:** HTTP `404`, sem alterar os registros existentes.
-* **Status e resultado observados:** HTTP `404 Not Found`, corpo `{"mensagem": "Chamado não encontrado"}`. Conferido via `GET /chamados` que o registro `id: 2` permaneceu intacto.
-* **Indicação:** Sucesso.
+### Passo 15: excluir ID inexistente
+* **Requisição:** `DELETE /chamados/1002`
+* **Esperado:** `404` com mensagem JSON.
+* **Obtido:** `404`, `{"mensagem": "Chamado não encontrado"}`.
+* **Resultado:** ✅ Sucesso.
+
+### Passo 16: conferir que nada mudou
+* **Requisição:** `GET /chamados`
+* **Esperado:** `200` com apenas o chamado ID_B, sem alterações.
+* **Obtido:** `200`, array só com o chamado de `id` 2 e os dados originais.
+* **Resultado:** ✅ Sucesso.
+
+---
+
+## Parte 6 — Reinicializar o banco não apaga registros
+
+### Passo 17: rodar `init-db` com o banco já criado
+* **Comando:** `uv run flask --app app init-db` e depois `GET /chamados/2`
+* **Esperado:** o comando roda sem erro e o chamado ID_B continua no banco.
+* **Obtido:** saída `Banco de dados inicializado.`; `GET /chamados/2` → `200` com os dados do chamado.
+* **Resultado:** ✅ Sucesso. O `CREATE TABLE IF NOT EXISTS` mantém os dados.
+
+---
+
+## Resumo
+
+| Verificação | Resultado |
+| :--- | :--- |
+| Cadastro, reinício e consulta | ✅ |
+| Atualização, reinício e conferência dos novos dados | ✅ |
+| Exclusão, reinício e consulta retornando 404 | ✅ |
+| Atualizar ou excluir um chamado não muda os demais | ✅ |
+| Consulta, atualização e exclusão de ID inexistente retornam 404 | ✅ |
+| Validações retornam 400 sem alterar o banco | ✅ |
+| `init-db` não apaga registros existentes | ✅ |
